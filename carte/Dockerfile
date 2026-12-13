@@ -101,7 +101,8 @@ import musubi_tuner.krea2_train_network; print('musubi ok', torch.__version__, t
 # 13/12, notes/sujets/VS61.md) : telemetry off in run.py, push_to_hub and wandb off by default, every weight a .safetensors, no
 # trust_remote_code ; gradio, fastapi, uvicorn (UI and inference server only) left out, no Node, no UI. The only download here : the
 # tokenizer, processor and text-encoder config of MiniMax-H3 at a fixed revision (public, not gated), so the card trains offline
-# (HF_HUB_OFFLINE=1). No weights : the card fetches them at fixed revisions (tools/pod/entrainer_h3.sh). FFmpeg from Ubuntu : torchcodec
+# (HF_HUB_OFFLINE=1) — the loaders run once here so the cache also keeps the « this file does not exist » markers transformers
+# needs offline (13/12, first séance : « couldn't connect to huggingface.co » on the tokenizer). No weights : the card fetches them at fixed revisions (tools/pod/entrainer_h3.sh). FFmpeg from Ubuntu : torchcodec
 # loads its shared libraries.
 ARG AITK_COMMIT=
 ARG H3_REV=12253298adb81e36757eabebb81d2ba1c0cc70cc
@@ -119,6 +120,11 @@ RUN if [ -n "$AITK_COMMIT" ]; then set -e; \
       /opt/aitoolkit/.venv/bin/pip install -q --no-cache-dir -r /tmp/req-aitk.txt scipy --constraint /opt/aitoolkit/contrainte.txt; \
       HF_HOME=/opt/aitoolkit/hf /opt/aitoolkit/.venv/bin/python -c "from huggingface_hub import snapshot_download as s; \
 s('MiniMaxAI/MiniMax-H3', revision='$H3_REV', allow_patterns=['FL2VA/tokenizer/*', 'FL2VA/processor/*', 'FL2VA/text_encoder/config.json', 'FL2VA/model_index.json'])"; \
+      HF_HOME=/opt/aitoolkit/hf /opt/aitoolkit/.venv/bin/python -c "from transformers import AutoTokenizer as T, AutoProcessor as P, AutoConfig as C; \
+r='MiniMaxAI/MiniMax-H3'; T.from_pretrained(r, subfolder='FL2VA/tokenizer', revision='$H3_REV'); \
+P.from_pretrained(r, subfolder='FL2VA/processor', revision='$H3_REV'); C.from_pretrained(r, subfolder='FL2VA/text_encoder', revision='$H3_REV')"; \
+      test "$(cat /opt/aitoolkit/hf/hub/models--MiniMaxAI--MiniMax-H3/refs/main 2>/dev/null)" = "$H3_REV" \
+          || { mkdir -p /opt/aitoolkit/hf/hub/models--MiniMaxAI--MiniMax-H3/refs; printf %s "$H3_REV" > /opt/aitoolkit/hf/hub/models--MiniMaxAI--MiniMax-H3/refs/main; }; \
       /opt/aitoolkit/.venv/bin/python -c "import torch, transformers, torchcodec, av; \
 print('ai-toolkit ok', torch.__version__, transformers.__version__, torchcodec.__version__)"; \
       cd /opt/aitoolkit && /opt/aitoolkit/.venv/bin/python -m py_compile run.py \
