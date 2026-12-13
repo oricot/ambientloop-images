@@ -37,11 +37,13 @@ on:
         # 08/11 (EN-13) : « sage » (SageAttention 2.2) — retirée le 09/11 : du bruit pur en INT8 puis en FP8 ; Olivier « On clot le sujet ».
         # 09/11 (VS61) : « entrainement » construit la carte CUDA 13 avec musubi-tuner (l'entraînement du module Krea 2 sur notre carte,
         # tools/pod/entrainer.sh) ; ni socle ni services sur elle ; « latest » n'est pas déplacé.
-        description: 'Variante de la base : vide (CUDA 13), cu128 ou entrainement (CUDA 13 + musubi-tuner)'
+        # 13/12 (VS61) : « entrainement-h3 » = « entrainement » + ai-toolkit (le LoRA H3 sur notre carte, tools/pod/entrainer_h3.sh) ;
+        # son étiquette à part laisse « entrainement » intacte.
+        description: 'Variante de la base : vide (CUDA 13), cu128, entrainement (CUDA 13 + musubi-tuner) ou entrainement-h3 (+ ai-toolkit)'
         required: false
         default: ''
         type: choice
-        options: ['', 'cu128', 'entrainement']
+        options: ['', 'cu128', 'entrainement', 'entrainement-h3']
       bases:
         # 30/10 : non = ne reconstruit pas la carte ni le socle, déjà sur le registre ; les services partent de ceux-là.
         description: 'Reconstruire la carte et le socle (sinon : ceux du registre)'
@@ -94,6 +96,9 @@ jobs:
             cu128) echo "suffixe=-cu128" >> "$GITHUB_OUTPUT"; echo "base=runpod/pytorch:1.5.1-cu1281-torch291-ubuntu2404" >> "$GITHUB_OUTPUT" ;;
             entrainement) echo "suffixe=-entrainement" >> "$GITHUB_OUTPUT"; echo "base=runpod/pytorch:1.1.0-cu1300-torch291-ubuntu2404" >> "$GITHUB_OUTPUT"
                    echo "musubi=f8a1b03794a49239a3539015075f5123d6c07d66" >> "$GITHUB_OUTPUT" ;;   # kohya-ss/musubi-tuner 0.3.6
+            entrainement-h3) echo "suffixe=-entrainement-h3" >> "$GITHUB_OUTPUT"; echo "base=runpod/pytorch:1.1.0-cu1300-torch291-ubuntu2404" >> "$GITHUB_OUTPUT"
+                   echo "musubi=f8a1b03794a49239a3539015075f5123d6c07d66" >> "$GITHUB_OUTPUT"
+                   echo "aitk=512459554fec9f66efc3cad148b54cdebd530e98" >> "$GITHUB_OUTPUT" ;;   # ostris/ai-toolkit, 11/12
             *)     echo "variante inconnue : ${{ inputs.variante }}" >&2; exit 1 ;;
           esac
       - name: La carte
@@ -105,6 +110,7 @@ jobs:
             COMFY_COMMIT=${{ inputs.comfy_commit }}
             BASE=${{ steps.tag.outputs.base }}
             MUSUBI_COMMIT=${{ steps.tag.outputs.musubi }}
+            AITK_COMMIT=${{ steps.tag.outputs.aitk }}
           push: true
           provenance: false
           # Le lien au dépôt : sans lui, le jeton de ce travail ne peut pas relire le paquet privé.
@@ -114,7 +120,7 @@ jobs:
             ghcr.io/${{ steps.tag.outputs.proprio }}/comfyui-carte${{ steps.tag.outputs.suffixe }}:${{ steps.tag.outputs.court }}
             ${{ steps.tag.outputs.suffixe == '' && format('ghcr.io/{0}/comfyui-carte:latest', steps.tag.outputs.proprio) || '' }}
       - name: Le socle à la requête
-        if: ${{ inputs.bases && inputs.variante != 'entrainement' }}
+        if: ${{ inputs.bases && !startsWith(inputs.variante, 'entrainement') }}
         uses: docker/build-push-action@v6
         with:
           context: socle

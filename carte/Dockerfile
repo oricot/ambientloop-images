@@ -93,8 +93,41 @@ import musubi_tuner.krea2_train_network; print('musubi ok', torch.__version__, t
       rm -rf /opt/musubi/.git; \
     fi
 
+# AI-TOOLKIT, TO TRAIN AN H3 LORA ON OUR CARD (variante « entrainement-h3 », 13/12, VS61 ; Olivier 13/12 : « on le fait pas chez fal.
+# L'idée c'est qu'on le produise nous meme ») : empty AITK_COMMIT, nothing changes. Set : ostris/ai-toolkit at a fixed commit, in its
+# own environment /opt/aitoolkit/.venv WITHOUT the system's torch — it needs torch 2.13 (torchcodec 0.15 wants >= 2.11), the image
+# keeps 2.9.1 for ComfyUI. Why ai-toolkit and not musubi : it trains H3 image-to-video on the clip's FIRST frame (do_i2v), the way our
+# product animates an image, on the very INT8 file ComfyUI runs, and writes a LoRA ComfyUI loads as is. Read before (security agent,
+# 13/12, notes/sujets/VS61.md) : telemetry off in run.py, push_to_hub and wandb off by default, every weight a .safetensors, no
+# trust_remote_code ; gradio, fastapi, uvicorn (UI and inference server only) left out, no Node, no UI. The only download here : the
+# tokenizer, processor and text-encoder config of MiniMax-H3 at a fixed revision (public, not gated), so the card trains offline
+# (HF_HUB_OFFLINE=1). No weights : the card fetches them at fixed revisions (tools/pod/entrainer_h3.sh). FFmpeg from Ubuntu : torchcodec
+# loads its shared libraries.
+ARG AITK_COMMIT=
+ARG H3_REV=12253298adb81e36757eabebb81d2ba1c0cc70cc
+RUN if [ -n "$AITK_COMMIT" ]; then set -e; \
+      apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*; \
+      git init -q /opt/aitoolkit && cd /opt/aitoolkit \
+      && git remote add origin https://github.com/ostris/ai-toolkit.git \
+      && git fetch -q --depth 1 origin "$AITK_COMMIT" && git checkout -q FETCH_HEAD \
+      && test "$(git rev-parse HEAD)" = "$AITK_COMMIT"; \
+      python3 -m venv /opt/aitoolkit/.venv; \
+      printf 'torch==2.13.0\ntorchvision==0.28.0\ntorchaudio==2.11.0\n' > /opt/aitoolkit/contrainte.txt; \
+      /opt/aitoolkit/.venv/bin/pip install -q --no-cache-dir torch==2.13.0 torchvision==0.28.0 torchaudio==2.11.0 \
+          --index-url https://download.pytorch.org/whl/cu130; \
+      grep -v -E '^(gradio|fastapi|uvicorn)' requirements_base.txt > /tmp/req-aitk.txt; \
+      /opt/aitoolkit/.venv/bin/pip install -q --no-cache-dir -r /tmp/req-aitk.txt scipy --constraint /opt/aitoolkit/contrainte.txt; \
+      HF_HOME=/opt/aitoolkit/hf /opt/aitoolkit/.venv/bin/python -c "from huggingface_hub import snapshot_download as s; \
+s('MiniMaxAI/MiniMax-H3', revision='$H3_REV', allow_patterns=['FL2VA/tokenizer/*', 'FL2VA/processor/*', 'FL2VA/text_encoder/config.json', 'FL2VA/model_index.json'])"; \
+      /opt/aitoolkit/.venv/bin/python -c "import torch, transformers, torchcodec, av; \
+print('ai-toolkit ok', torch.__version__, transformers.__version__, torchcodec.__version__)"; \
+      cd /opt/aitoolkit && /opt/aitoolkit/.venv/bin/python -c "import sys; sys.argv=['x']; \
+import extensions_built_in.diffusion_models.minimax_h3.minimax_h3 as m; print('h3 ok')"; \
+      rm -rf /opt/aitoolkit/.git; \
+    fi
+
 # Ce que l'image porte, lisible sur la machine sans rien lancer : `cat /opt/IMAGE`.
-RUN printf 'comfyui %s\nkrea2-controlnet %s\nmusubi-tuner %s\n' "$COMFY_COMMIT" "$KREA_CN_COMMIT" "${MUSUBI_COMMIT:-aucun}" > /opt/IMAGE \
+RUN printf 'comfyui %s\nkrea2-controlnet %s\nmusubi-tuner %s\nai-toolkit %s\n' "$COMFY_COMMIT" "$KREA_CN_COMMIT" "${MUSUBI_COMMIT:-aucun}" "${AITK_COMMIT:-aucun}" > /opt/IMAGE \
  && cat /opt/contrainte-torch.txt >> /opt/IMAGE
 
 LABEL org.opencontainers.image.description="ComfyUI preinstalled on the RunPod CUDA 13 PyTorch base, no weights"
