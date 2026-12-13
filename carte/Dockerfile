@@ -121,8 +121,8 @@ RUN if [ -n "$AITK_COMMIT" ]; then set -e; \
 s('MiniMaxAI/MiniMax-H3', revision='$H3_REV', allow_patterns=['FL2VA/tokenizer/*', 'FL2VA/processor/*', 'FL2VA/text_encoder/config.json', 'FL2VA/model_index.json'])"; \
       /opt/aitoolkit/.venv/bin/python -c "import torch, transformers, torchcodec, av; \
 print('ai-toolkit ok', torch.__version__, transformers.__version__, torchcodec.__version__)"; \
-      cd /opt/aitoolkit && /opt/aitoolkit/.venv/bin/python -c "import sys; sys.argv=['x']; \
-import extensions_built_in.diffusion_models.minimax_h3.minimax_h3 as m; print('h3 ok')"; \
+      cd /opt/aitoolkit && /opt/aitoolkit/.venv/bin/python -m py_compile run.py \
+          extensions_built_in/diffusion_models/minimax_h3/minimax_h3.py && echo "h3 ok (importing it needs a card : checked at the séance)"; \
       rm -rf /opt/aitoolkit/.git; \
     fi
 
