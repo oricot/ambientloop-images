@@ -111,7 +111,7 @@ def leftovers(data):
 def main():
     print("downloader:", "aria2c" if shutil.which("aria2c") else "urllib (aria2c not installed here)")
     # the real Dockerfile of the service is parsed (found in the main repository checkout when present)
-    for real in (ICI.parent / "services/h3/Dockerfile", Path("/Users/olivierricot/Nextcloud/Claude/AmbientLoop/serverless/services/h3/Dockerfile")):
+    for real in (ICI.parent / "services/h3/Dockerfile",):
         if real.exists():
             specs = w.read_specs(real)
             vrai(len(specs) == 5 and all(len(s["sha"]) == 64 and s["url"].startswith("https://huggingface.co/") and "$" not in s["url"] for s in specs),

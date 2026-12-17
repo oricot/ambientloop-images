@@ -1,0 +1,37 @@
+# The image for Verda's serverless (17/12): the socle plus the HTTP gateway, NO weights, so it may stay public.
+# Runs on a push to the branch « verda » only; construire.yml and its images are untouched.
+name: Image Verda
+on:
+  push:
+    branches: [verda]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Off-card tests
+        run: |
+          cd verda && python3 passerelle_test.py && python3 poids_h3_test.py
+      - name: Room on the disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /usr/share/swift || true
+          df -h /
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: tag
+        run: echo "court=$(echo "$GITHUB_SHA" | cut -c1-7)" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: verda/Dockerfile
+          push: true
+          provenance: false
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          tags: ghcr.io/oricot/serverless-verda:${{ steps.tag.outputs.court }}
